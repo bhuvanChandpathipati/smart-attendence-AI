@@ -14,7 +14,11 @@ Routes:
 
 import logging
 import os
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
+
+# Ensure your logs capture info cleanly on Render's log stream
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 import cv2
 import numpy as np
@@ -24,6 +28,10 @@ from flask import (
 )
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
+
+app = Flask(__name__)
+# Ensure your Flask app can see Render's environment secret keys
+app.secret_key = os.environ.get("SECRET_KEY", "dev_fallback_key")
 
 from config import get_config
 from mongodb import init_db, get_db
@@ -597,6 +605,7 @@ def search():
     results = {"students": [], "attendance": []}
 
     if query:
+        # 1. Fetch matching students from MongoDB
         results["students"] = list(db.students.find({
             "$or": [
                 {"name": {"$regex": query, "$options": "i"}},
@@ -604,13 +613,20 @@ def search():
             ]
         }).limit(25))
 
-        matching_rolls = [s["roll_number"] for s in results["students"]]
-        results["attendance"] = list(db.attendance.find({
-            "student_roll": {"$in": matching_rolls}
-        }).sort("timestamp", -1).limit(50))
+        # 2. Extract roll numbers safely using .get() to prevent KeyErrors
+        # This skips any student record that doesn't have a 'roll_number' field
+        matching_rolls = [
+            s["roll_number"] for s in results["students"] 
+            if "roll_number" in s and s["roll_number"]
+        ]
+        
+        # 3. Only query attendance if we actually found valid roll numbers
+        if matching_rolls:
+            results["attendance"] = list(db.attendance.find({
+                "student_roll": {"$in": matching_rolls}
+            }).sort("timestamp", -1).limit(50))
 
     return render_template("search.html", query=query, results=results)
-
 
 # --------------------------------------------------------------------------
 # Static dataset image serving (for admin preview only — not public)
