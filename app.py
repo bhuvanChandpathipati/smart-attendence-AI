@@ -638,7 +638,8 @@ def server_error(error):
     logger.exception("Internal server error")
     return render_template("base.html", error_message="Something went wrong."), 500
 
-
 if __name__ == "__main__":
+    # Read the PORT assigned by Render, defaulting to 5000 if running locally
     port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port, debug=app.config["DEBUG"])
+    # Bind to 0.0.0.0 so external networks can communicate with the app
+    app.run(host="0.0.0.0", port=port)
