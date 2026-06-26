@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — SmartAttendanceAI{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="stat-grid">
+  <div class="stat-card">
+    <div class="stat-value">{{ total_students }}</div>
+    <div class="stat-label">Enrolled students</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value signal">{{ present_today }}</div>
+    <div class="stat-label">Present today ({{ today }})</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value mono" style="font-size:16px;">
+      {% if encodings_built_at %}
+        {{ encodings_built_at[:19].replace('T', ' ') }}
+      {% else %}
+        Not trained
+      {% endif %}
+    </div>
+    <div class="stat-label">Model last trained</div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-title">Recent check-ins</div>
+  {% if recent_logs %}
+  <table class="data-table">
+    <thead>
+      <tr><th>Roll No.</th><th>Date</th><th>Time</th><th>Method</th></tr>
+    </thead>
+    <tbody>
+      {% for log in recent_logs %}
+      <tr>
+        <td class="mono">{{ log.student_roll }}</td>
+        <td>{{ log.date }}</td>
+        
+        <td class="mono">
+          {% if log.timestamp %}
+            {% if log.timestamp.strftime %}
+              {# If timestamp is a Python datetime object #}
+              {{ log.timestamp.strftime('%H:%M:%S') }}
+            {% else %}
+              {# Fallback if timestamp is already stored as a text string in your database #}
+              {{ log.timestamp }}
+            {% endif %}
+          {% else %}
+            {# Safe container state if log row is missing time properties #}
+            <span style="color: #94a3b8; font-style: italic;">--:--:--</span>
+          {% endif %}
+        </td>
+
+        <td>
+          {% if log.method == 'face_recognition' %}
+            <span class="badge badge-success">Face scan</span>
+          {% else %}
+            <span class="badge badge-warn">Manual</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">No attendance records yet. Start a live session from "Live Attendance."</div>
+  {% endif %}
+</div>
+{% endblock %}

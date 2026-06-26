@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Search — SmartAttendanceAI{% endblock %}
+{% block page_title %}Search{% endblock %}
+
+{% block content %}
+
+<div class="panel mb-md">
+  <form method="GET" action="{{ url_for('search') }}" class="flex gap-md">
+    <input class="form-input" type="text" name="q" value="{{ query }}"
+           placeholder="Search by student name or roll number…" style="flex:1;">
+    <button type="submit" class="btn btn-primary">Search</button>
+  </form>
+</div>
+
+{% if query %}
+
+<div class="panel mb-md">
+  <div class="panel-title">Students matching "{{ query }}"</div>
+  {% if results.students %}
+  <table class="data-table">
+    <thead><tr><th>Roll No.</th><th>Name</th><th>Department</th></tr></thead>
+    <tbody>
+      {% for s in results.students %}
+      <tr>
+        <td class="mono">{{ s.roll_number }}</td>
+        <td>{{ s.name }}</td>
+        <td>{{ s.department or '—' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">No students matched.</div>
+  {% endif %}
+</div>
+
+<div class="panel">
+  <div class="panel-title">Attendance records</div>
+  {% if results.attendance %}
+  <table class="data-table">
+    <thead><tr><th>Roll No.</th><th>Date</th><th>Time</th><th>Method</th></tr></thead>
+    <tbody>
+      {% for log in results.attendance %}
+      <tr>
+        <td class="mono">{{ log.student_roll }}</td>
+        <td>{{ log.date }}</td>
+        <td class="mono">{{ log.timestamp.strftime('%H:%M:%S') }}</td>
+        <td>
+          {% if log.method == 'face_recognition' %}
+            <span class="badge badge-success">Face scan</span>
+          {% else %}
+            <span class="badge badge-warn">Manual</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">No attendance records found for this search.</div>
+  {% endif %}
+</div>
+
+{% else %}
+<div class="empty-state">Enter a name or roll number above to search students and their attendance history.</div>
+{% endif %}
+
+{% endblock %}

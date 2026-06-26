@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}Register Student — SmartAttendanceAI{% endblock %}
+{% block page_title %}{% if capture_mode %}Capture Face Data{% else %}Register Student{% endif %}{% endblock %}
+
+{% block content %}
+
+{% if not capture_mode %}
+<div class="panel" style="max-width: 560px;">
+  <div class="panel-title">New student enrollment</div>
+  <form method="POST" action="{{ url_for('register') }}">
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label" for="roll_number">Roll number</label>
+        <input class="form-input" type="text" id="roll_number" name="roll_number" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="name">Full name</label>
+        <input class="form-input" type="text" id="name" name="name" required>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label" for="department">Department</label>
+        <input class="form-input" type="text" id="department" name="department" placeholder="CSE">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="year">Year</label>
+        <input class="form-input" type="text" id="year" name="year" placeholder="3">
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="email">Email</label>
+      <input class="form-input" type="email" id="email" name="email">
+    </div>
+    <button type="submit" class="btn btn-primary btn-block">Continue to face capture</button>
+  </form>
+</div>
+
+{% else %}
+<div class="panel" style="max-width: 620px;">
+  <div class="panel-title">Capturing — {{ student.name }} ({{ student.roll_number }})</div>
+
+  <div class="capture-progress" id="captureProgress"></div>
+  <p class="text-secondary mono" style="font-size:13px;">
+    <span id="progressLabel">{{ existing_count }}</span> / {{ min_required }} photos captured
+  </p>
+
+  <div class="scan-frame" id="scanFrame">
+    <video id="video" autoplay playsinline muted></video>
+    <div class="scan-status" id="scanStatus">Initializing camera…</div>
+  </div>
+
+  <div class="flex gap-sm mt-md">
+    <button class="btn btn-primary" id="captureBtn" type="button">Capture frame</button>
+    <a class="btn" href="{{ url_for('students') }}">Done — back to students</a>
+  </div>
+
+  <p class="text-faint mono" style="font-size:12px; margin-top:16px;">
+    Tip: capture from slightly different angles (straight-on, slight left, slight right) and
+    lighting for a more robust model. After at least {{ min_required }} photos, train the model
+    from the Students page.
+  </p>
+</div>
+
+<canvas id="captureCanvas" style="display:none;"></canvas>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+{% if capture_mode %}
+<script>
+const rollNumber = {{ student.roll_number | tojson }};
+const minRequired = {{ min_required }};
+let currentCount = {{ existing_count }};
+
+const video = document.getElementById('video');
+const canvas = document.getElementById('captureCanvas');
+const captureBtn = document.getElementById('captureBtn');
+const scanStatus = document.getElementById('scanStatus');
+const progressLabel = document.getElementById('progressLabel');
+const progressBar = document.getElementById('captureProgress');
+
+function renderProgress() {
+  progressBar.innerHTML = '';
+  const total = Math.max(minRequired, currentCount);
+  for (let i = 0; i < total; i++) {
+    const pip = document.createElement('div');
+    pip.className = 'pip' + (i < currentCount ? ' filled' : '');
+    progressBar.appendChild(pip);
+  }
+  progressLabel.textContent = currentCount;
+}
+renderProgress();
+
+async function initCamera() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+    video.srcObject = stream;
+    scanStatus.textContent = 'Camera ready — center your face and capture.';
+  } catch (err) {
+    scanStatus.textContent = 'Camera access denied or unavailable: ' + err.message;
+  }
+}
+initCamera();
+
+captureBtn.addEventListener('click', async () => {
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  const imageData = canvas.toDataURL('image/jpeg', 0.92);
+
+  captureBtn.disabled = true;
+  scanStatus.textContent = 'Validating face…';
+
+  try {
+    const resp = await fetch('/api/capture-frame', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ roll_number: rollNumber, image_data: imageData })
+    });
+    const data = await resp.json();
+
+    if (data.success) {
+      currentCount = data.photos_captured;
+      renderProgress();
+      scanStatus.textContent = `Captured (${currentCount}/${minRequired}). Try a different angle next.`;
+    } else {
+      scanStatus.textContent = 'Rejected: ' + data.error;
+    }
+  } catch (err) {
+    scanStatus.textContent = 'Network error: ' + err.message;
+  } finally {
+    captureBtn.disabled = false;
+  }
+});
+</script>
+{% endif %}
+{% endblock %}

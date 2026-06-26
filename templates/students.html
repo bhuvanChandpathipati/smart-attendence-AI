@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Students — SmartAttendanceAI{% endblock %}
+{% block page_title %}Students{% endblock %}
+
+{% block content %}
+
+<div class="panel mb-md">
+  <form method="GET" action="{{ url_for('students') }}" class="flex gap-md" style="flex-wrap: wrap;">
+    <div class="form-group" style="flex: 2; min-width: 220px; margin-bottom:0;">
+      <input class="form-input" type="text" name="q" value="{{ query }}" placeholder="Search by name or roll number…">
+    </div>
+    <div class="form-group" style="flex: 1; min-width: 160px; margin-bottom:0;">
+      <select class="form-select" name="department">
+        <option value="">All departments</option>
+        {% for d in departments %}
+          {% if d %}<option value="{{ d }}" {% if d == selected_department %}selected{% endif %}>{{ d }}</option>{% endif %}
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn">Filter</button>
+    {% if session.get('role') == 'admin' %}
+    <button type="button" class="btn btn-primary" id="trainBtn">Train model</button>
+    {% endif %}
+  </form>
+  <div id="trainStatus" class="mono text-faint" style="font-size:12px; margin-top:10px;"></div>
+</div>
+
+<div class="panel">
+  <div class="panel-title">{{ students | length }} student(s)</div>
+  {% if students %}
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Roll No.</th><th>Name</th><th>Department</th><th>Year</th>
+        <th>Photos</th><th>Model</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for s in students %}
+      <tr>
+        <td class="mono">{{ s.roll_number }}</td>
+        <td>{{ s.name }}</td>
+        <td>{{ s.department or '—' }}</td>
+        <td>{{ s.year or '—' }}</td>
+        <td class="mono">{{ s.photos_captured or 0 }}</td>
+        <td>
+          {% if s.is_encoded %}
+            <span class="badge badge-success">Trained</span>
+          {% else %}
+            <span class="badge badge-warn">Pending</span>
+          {% endif %}
+        </td>
+        <td class="flex gap-sm">
+          <a class="btn btn-sm" href="{{ url_for('capture_page', roll_number=s.roll_number) }}">Capture</a>
+          {% if session.get('role') == 'admin' %}
+          <form method="POST" action="{{ url_for('delete_student', roll_number=s.roll_number) }}"
+                onsubmit="return confirm('Delete {{ s.name }} and all their attendance records? This cannot be undone.');">
+            <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">No students match this search. Try clearing filters or register a new student.</div>
+  {% endif %}
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const trainBtn = document.getElementById('trainBtn');
+if (trainBtn) {
+  trainBtn.addEventListener('click', async () => {
+    const statusEl = document.getElementById('trainStatus');
+    trainBtn.disabled = true;
+    statusEl.textContent = 'Training model from dataset… this may take a moment.';
+    try {
+      const resp = await fetch('/api/train-model', { method: 'POST' });
+      const data = await resp.json();
+      if (data.success) {
+        statusEl.textContent = `Done — ${data.summary.students_processed} students, ${data.summary.total_encodings} encodings.`;
+        setTimeout(() => location.reload(), 1200);
+      } else {
+        statusEl.textContent = 'Error: ' + data.error;
+      }
+    } catch (err) {
+      statusEl.textContent = 'Network error: ' + err.message;
+    } finally {
+      trainBtn.disabled = false;
+    }
+  });
+}
+</script>
+{% endblock %}

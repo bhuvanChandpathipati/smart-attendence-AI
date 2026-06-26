@@ -1,0 +1,37 @@
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.venv/
+venv/
+env/
+*.log
+
+# Face data — never commit raw biometric images or trained models
+dataset/*
+!dataset/.gitkeep
+models/*.pkl
+uploads/*
+!uploads/.gitkeep
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Flask
+instance/
+.webassets-cache
+
+# Coverage / test
+.coverage
+htmlcov/
+.pytest_cache/

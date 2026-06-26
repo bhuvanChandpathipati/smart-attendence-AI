@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Analytics — SmartAttendanceAI{% endblock %}
+{% block page_title %}Analytics{% endblock %}
+
+{% block content %}
+
+<div class="stat-grid">
+  <div class="stat-card">
+    <div class="stat-value">{{ total_students }}</div>
+    <div class="stat-label">Total students</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value signal">{{ total_sessions }}</div>
+    <div class="stat-label">Session days recorded</div>
+  </div>
+</div>
+
+<div class="panel mb-md">
+  <div class="panel-title">Daily check-ins (last 30 days)</div>
+  {% if daily_counts %}
+  <svg id="trendChart" viewBox="0 0 600 180" style="width:100%; height:180px;"></svg>
+  {% else %}
+  <div class="empty-state">No attendance history yet.</div>
+  {% endif %}
+</div>
+
+<div class="panel">
+  <div class="panel-title">Attendance by student (lowest first)</div>
+  {% if student_stats %}
+  <table class="data-table">
+    <thead><tr><th>Roll No.</th><th>Name</th><th>Days present</th><th>Attendance %</th></tr></thead>
+    <tbody>
+      {% for s in student_stats %}
+      <tr>
+        <td class="mono">{{ s.roll_number }}</td>
+        <td>{{ s.name }}</td>
+        <td class="mono">{{ s.days_present }} / {{ total_sessions }}</td>
+        <td>
+          {% if s.percentage < 75 %}
+            <span class="badge badge-danger">{{ s.percentage }}%</span>
+          {% elif s.percentage < 90 %}
+            <span class="badge badge-warn">{{ s.percentage }}%</span>
+          {% else %}
+            <span class="badge badge-success">{{ s.percentage }}%</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">No students enrolled yet.</div>
+  {% endif %}
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+{% if daily_counts %}
+<script>
+const data = {{ daily_counts | tojson }};
+const svg = document.getElementById('trendChart');
+const w = 600, h = 180, padding = 24;
+
+const maxCount = Math.max(...data.map(d => d.count), 1);
+const stepX = (w - padding * 2) / Math.max(data.length - 1, 1);
+
+let points = data.map((d, i) => {
+  const x = padding + i * stepX;
+  const y = h - padding - (d.count / maxCount) * (h - padding * 2);
+  return `${x},${y}`;
+});
+
+const polyline = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+polyline.setAttribute('points', points.join(' '));
+polyline.setAttribute('fill', 'none');
+polyline.setAttribute('stroke', '#4cff9e');
+polyline.setAttribute('stroke-width', '2');
+svg.appendChild(polyline);
+
+data.forEach((d, i) => {
+  const x = padding + i * stepX;
+  const y = h - padding - (d.count / maxCount) * (h - padding * 2);
+  const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  circle.setAttribute('cx', x);
+  circle.setAttribute('cy', y);
+  circle.setAttribute('r', 2.5);
+  circle.setAttribute('fill', '#4cff9e');
+  circle.innerHTML = `<title>${d._id}: ${d.count}</title>`;
+  svg.appendChild(circle);
+});
+
+const baseline = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+baseline.setAttribute('x1', padding);
+baseline.setAttribute('x2', w - padding);
+baseline.setAttribute('y1', h - padding);
+baseline.setAttribute('y2', h - padding);
+baseline.setAttribute('stroke', '#233029');
+baseline.setAttribute('stroke-width', '1');
+svg.insertBefore(baseline, svg.firstChild);
+</script>
+{% endif %}
+{% endblock %}

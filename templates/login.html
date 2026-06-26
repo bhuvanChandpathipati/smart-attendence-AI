@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Sign in — SmartAttendanceAI{% endblock %}
+
+{% block guest_content %}
+<div class="login-shell">
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="scan-ring"></div>
+      <h2 class="login-title">SmartAttendance<span style="color: var(--signal)">AI</span></h2>
+    </div>
+    <div class="eyebrow" style="margin-bottom: 20px;">Staff access only</div>
+
+    <form method="POST" action="{{ url_for('login') }}">
+      <div class="form-group">
+        <label class="form-label" for="username">Username</label>
+        <input class="form-input" type="text" id="username" name="username" autocomplete="username" required autofocus>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="password">Password</label>
+        <input class="form-input" type="password" id="password" name="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

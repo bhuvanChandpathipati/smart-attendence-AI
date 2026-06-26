@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block title %}Live Attendance — SmartAttendanceAI{% endblock %}
+{% block page_title %}Live Attendance{% endblock %}
+
+{% block content %}
+<div class="flex gap-md" style="flex-wrap: wrap; align-items: flex-start;">
+
+  <div class="panel" style="flex: 1; min-width: 320px;">
+    <div class="panel-title">Live scan</div>
+    <div class="scan-frame" id="scanFrame">
+      <video id="video" autoplay playsinline muted></video>
+      <div class="scan-status" id="scanStatus">Initializing camera…</div>
+    </div>
+    <div class="flex gap-sm mt-md">
+      <button class="btn btn-primary" id="toggleScanBtn" type="button">Start scanning</button>
+    </div>
+
+    <div class="panel-title mt-md">Recognition feed</div>
+    <div class="recognition-feed" id="recognitionFeed">
+      <div class="empty-state">No faces scanned yet this session.</div>
+    </div>
+  </div>
+
+  <div class="panel" style="flex: 1; min-width: 320px;">
+    <div class="panel-title">Today's log — {{ today }}</div>
+    {% if logs %}
+    <table class="data-table">
+      <thead><tr><th>Roll No.</th><th>Time</th><th>Method</th></tr></thead>
+      <tbody id="todayLogBody">
+        {% for log in logs %}
+        <tr>
+          <td class="mono">{{ log.student_roll }}</td>
+          <td class="mono">{{ log.timestamp.strftime('%H:%M:%S') }}</td>
+          <td>
+            {% if log.method == 'face_recognition' %}
+              <span class="badge badge-success">Face scan</span>
+            {% else %}
+              <span class="badge badge-warn">Manual</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state" id="emptyLogState">No check-ins logged yet today.</div>
+    <table class="data-table" id="todayLogTable" style="display:none;">
+      <thead><tr><th>Roll No.</th><th>Time</th><th>Method</th></tr></thead>
+      <tbody id="todayLogBody"></tbody>
+    </table>
+    {% endif %}
+
+    <div class="panel-title mt-md">Manual override</div>
+    <form id="manualForm" class="flex gap-sm">
+      <input class="form-input" type="text" id="manualRoll" placeholder="Roll number" required>
+      <button class="btn" type="submit">Mark present</button>
+    </form>
+    <div id="manualStatus" class="mono text-faint" style="font-size:12px; margin-top:8px;"></div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const video = document.getElementById('video');
+const scanStatus = document.getElementById('scanStatus');
+const toggleBtn = document.getElementById('toggleScanBtn');
+const feed = document.getElementById('recognitionFeed');
+const logBody = document.getElementById('todayLogBody');
+
+let scanning = false;
+let scanInterval = null;
+let feedHasItems = false;
+
+async function initCamera() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+    video.srcObject = stream;
+    scanStatus.textContent = 'Camera ready. Click "Start scanning" to begin.';
+  } catch (err) {
+    scanStatus.textContent = 'Camera access denied or unavailable: ' + err.message;
+  }
+}
+initCamera();
+
+function addFeedItem(name, rollNumber, confidence, logged) {
+  if (!feedHasItems) {
+    feed.innerHTML = '';
+    feedHasItems = true;
+  }
+  const item = document.createElement('div');
+  item.className = 'feed-item';
+  const pct = Math.round(confidence * 100);
+  item.innerHTML = `
+    <span class="name">${name} <span class="text-faint mono">(${rollNumber})</span></span>
+    <span class="confidence">${pct}% ${logged ? '— logged' : '— already logged'}</span>
+  `;
+  feed.prepend(item);
+}
+
+function addLogRow(rollNumber) {
+  const emptyState = document.getElementById('emptyLogState');
+  const logTable = document.getElementById('todayLogTable');
+  if (emptyState) emptyState.style.display = 'none';
+  if (logTable) logTable.style.display = 'table';
+
+  const now = new Date();
+  const timeStr = now.toTimeString().split(' ')[0];
+  const row = document.createElement('tr');
+  row.innerHTML = `
+    <td class="mono">${rollNumber}</td>
+    <td class="mono">${timeStr}</td>
+    <td><span class="badge badge-success">Face scan</span></td>
+  `;
+  logBody.prepend(row);
+}
+
+async function scanFrame() {
+  if (video.videoWidth === 0) return;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  const imageData = canvas.toDataURL('image/jpeg', 0.85);
+
+  try {
+    const resp = await fetch('/api/recognize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image_data: imageData })
+    });
+    const data = await resp.json();
+
+    if (!data.success) {
+      scanStatus.textContent = 'Error: ' + data.error;
+      return;
+    }
+
+    if (data.faces_detected === 0) {
+      scanStatus.textContent = 'Scanning… no face in frame.';
+    } else {
+      scanStatus.textContent = `Scanning… ${data.faces_detected} face(s) detected.`;
+      data.results.forEach(r => {
+        if (r.roll_number) {
+          addFeedItem(r.name, r.roll_number, r.confidence, r.logged);
+          if (r.logged) addLogRow(r.roll_number);
+        }
+      });
+    }
+  } catch (err) {
+    scanStatus.textContent = 'Network error: ' + err.message;
+  }
+}
+
+toggleBtn.addEventListener('click', () => {
+  scanning = !scanning;
+  if (scanning) {
+    toggleBtn.textContent = 'Stop scanning';
+    toggleBtn.classList.remove('btn-primary');
+    scanInterval = setInterval(scanFrame, 2000);
+  } else {
+    toggleBtn.textContent = 'Start scanning';
+    toggleBtn.classList.add('btn-primary');
+    clearInterval(scanInterval);
+    scanStatus.textContent = 'Scanning paused.';
+  }
+});
+
+document.getElementById('manualForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const rollInput = document.getElementById('manualRoll');
+  const statusEl = document.getElementById('manualStatus');
+  const roll = rollInput.value.trim();
+  if (!roll) return;
+
+  try {
+    const resp = await fetch('/api/attendance/manual', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ roll_number: roll })
+    });
+    const data = await resp.json();
+    if (data.success) {
+      statusEl.textContent = `Marked ${roll} present.`;
+      addLogRow(roll);
+      rollInput.value = '';
+    } else {
+      statusEl.textContent = 'Error: ' + data.error;
+    }
+  } catch (err) {
+    statusEl.textContent = 'Network error: ' + err.message;
+  }
+});
+</script>
+{% endblock %}
